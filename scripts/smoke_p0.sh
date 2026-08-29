@@ -270,7 +270,14 @@ start_core
 start_auditor
 wait_health 1
 
-curl -sf "$QUANT_GATEWAY_URL/v1/approvals/$APPROVAL_ID" | python -c "import json,sys; a=json.load(sys.stdin); assert a['status']=='APPROVED', a"
+curl -sf "$QUANT_GATEWAY_URL/v1/approvals/$APPROVAL_ID" | python -c "
+import json,sys
+a=json.load(sys.stdin)
+# 下单已一次性消费审批；重启后账本应仍是 CONSUMED，不是回到 APPROVED。
+assert a['status']=='CONSUMED', a
+assert a.get('consumed_order_id'), a
+print('approval recovered', a['approval_id'], a['consumed_order_id'])
+"
 curl -sf "$QUANT_GATEWAY_URL/v1/markets/CRYPTO/orders/$ORDER_ID" | python -c "import json,sys; s=json.load(sys.stdin); assert s['status']=='FILLED', s"
 
 python scripts/run_crypto_bot.py --once
