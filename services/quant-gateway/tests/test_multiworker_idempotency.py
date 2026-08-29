@@ -12,10 +12,14 @@ import signal
 import subprocess
 import sys
 import time
+from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 
 import httpx
 import pytest
+from dsh_contracts import Market, RiskSnapshot
+from quant_gateway.routers.orders import register_risk_snapshot
 
 ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
@@ -33,8 +37,9 @@ except Exception as e:
 
 
 @pytest.fixture()
-def multiworker_gateway(tmp_path):
+def multiworker_gateway(tmp_path, monkeypatch):
     db = tmp_path / "gw.db"
+    monkeypatch.setenv("QUANT_GATEWAY_DB", str(db))
     env = dict(
         os.environ,
         QUANT_GATEWAY_DB=str(db),
@@ -125,22 +130,20 @@ def test_concurrent_processes_submit_exactly_once(multiworker_gateway, tmp_path)
         json={"decision": "APPROVED"},
         headers=bff_headers,
     )
-    snapshot = httpx.post(
-        base + "/v1/markets/CRYPTO/risk-snapshots",
-        json={
-            "risk_snapshot_id": "rs-mw",
-            "market": "CRYPTO",
-            "account_id": "paper-crypto-001",
-            "position_before": "0",
-            "position_after": "0.01",
-            "risk_budget_delta": "1",
-            "worst_case_loss": "1",
-            "limits_hit": [],
-            "as_of": "2026-01-01T00:00:00Z",
-        },
-        headers=bot_headers,
+    # 风险快照无公开 HTTP 写入端；由网关预览签发，测试直接注入共享 SQLite。
+    register_risk_snapshot(
+        RiskSnapshot(
+            risk_snapshot_id="rs-mw",
+            market=Market.CRYPTO,
+            account_id="paper-crypto-001",
+            position_before=Decimal("0"),
+            position_after=Decimal("0.01"),
+            risk_budget_delta=Decimal("1"),
+            worst_case_loss=Decimal("1"),
+            limits_hit=[],
+            as_of=datetime(2026, 1, 1, tzinfo=UTC),
+        )
     )
-    assert snapshot.status_code == 201, snapshot.text
     body = {
         "idempotency_key": "mw-key-1",
         "market": "CRYPTO", "account_id": "paper-crypto-001",
