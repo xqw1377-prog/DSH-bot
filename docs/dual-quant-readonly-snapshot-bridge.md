@@ -94,9 +94,21 @@ DSH Bot 当前是本机双市场 Paper/Shadow 只读控制台。它统一展示 
 
 ## 运行
 
+关终端后仍要 24/7 盯两市（独立故障域，DSH 不启 live14 / 券商）：
+
 ```powershell
 copy .env.shadow.example .env.shadow
 # 填 DSH_CRYPTO_STATE_JSON 与 ZISU URL
+.\scripts\start-continuous-ops.ps1
+.\scripts\start-continuous-ops.ps1 -Command status
+.\scripts\register-continuous-ops-task.ps1
+```
+
+详见 `docs/local-runbook.md`。
+
+交互式桥（关窗口即停，三服务与导出共用一个控制台循环）：
+
+```powershell
 .\scripts\start-shadow-bridge.ps1
 ```
 
@@ -108,7 +120,7 @@ python scripts/run_a_stock_bot.py --mode shadow
 ## 验收命令（CI 必须原样执行）
 
 ```bash
-pytest packages/dsh-snapshot-bridge packages/dsh-runtime/tests/test_market_closed.py packages/dsh-runtime/tests/test_shadow_loop.py services/quant-gateway/tests/test_snapshot_adapter.py services/quant-gateway/tests/test_snapshot_readonly_gate.py services/projection-api/tests/test_projection.py -q
+pytest packages/dsh-snapshot-bridge packages/dsh-runtime/tests/test_market_closed.py packages/dsh-runtime/tests/test_shadow_loop.py packages/dsh-runtime/tests/test_continuous_ops.py services/quant-gateway/tests/test_snapshot_adapter.py services/quant-gateway/tests/test_snapshot_readonly_gate.py services/projection-api/tests/test_projection.py -q
 bash scripts/smoke_shadow_snapshot.sh
 ```
 

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { BotOverview, BotsOverview, TodayStory } from "@dsh-bot/client-sdk";
+import type { BotOverview, BotsOverview, DualOpsLiveness, TodayStory } from "@dsh-bot/client-sdk";
 import { dataLooksHealthy } from "@/lib/console-view";
 
 const CARD_HREF: Record<BotOverview["bot_id"], string> = {
@@ -23,6 +23,9 @@ export function BotConsole({
 }) {
   return (
     <section data-testid="bot-console">
+      {overview.ops && (
+        <OpsLivenessBar ops={overview.ops} />
+      )}
       {overview.alerts.length > 0 && (
         <div
           data-testid="console-alerts"
@@ -99,6 +102,19 @@ export function BotCard({
       <p style={{ margin: "12px 0 0", fontSize: 12, color: "#6b7280" }}>
         连接 {bot.connection} · 时钟 {bot.clock_skew_ms ?? "—"}ms · as_of {bot.as_of}
       </p>
+      {bot.ops_liveness && (
+        <p
+          data-testid={`bot-ops-${bot.bot_id}`}
+          style={{
+            margin: "4px 0 0",
+            fontSize: 12,
+            color: bot.ops_liveness === "UP" ? "#15803d" : "#b91c1c",
+          }}
+        >
+          值守 {bot.ops_liveness}
+          {bot.ops_isolated ? " · 隔离" : ""}
+        </p>
+      )}
       {(bot.source_system || bot.source_mode || bot.source_observed_at) && (
         <p
           data-testid={`bot-source-${bot.bot_id}`}
@@ -131,6 +147,51 @@ export function BotCard({
         </p>
       )}
     </Link>
+  );
+}
+
+function OpsLivenessBar({ ops }: { ops: DualOpsLiveness }) {
+  const isolation = ops.isolated && !ops.coupled ? "隔离" : "耦合";
+  const rows: Array<[string, keyof DualOpsLiveness["domains"]]> = [
+    ["控制面", "control-plane"],
+    ["Crypto", "crypto"],
+    ["A股", "a-share"],
+  ];
+  return (
+    <div
+      data-testid="ops-liveness"
+      style={{
+        marginBottom: 16,
+        padding: 12,
+        border: "1px solid #e5e7eb",
+        backgroundColor: "#f8fafc",
+        fontSize: 13,
+      }}
+    >
+      <strong>双系统值守</strong>
+      <span style={{ marginLeft: 8, color: ops.coupled ? "#b91c1c" : "#15803d" }}>
+        {isolation}
+      </span>
+      <span style={{ marginLeft: 8, color: "#6b7280" }}>SHADOW · 非 LIVE</span>
+      <div style={{ marginTop: 8, display: "flex", gap: 16, flexWrap: "wrap" }}>
+        {rows.map(([label, key]) => {
+          const row = ops.domains[key];
+          const ok = row.up && row.source_ok;
+          const age =
+            typeof row.last_snapshot_age_seconds === "number"
+              ? ` · 快照 ${row.last_snapshot_age_seconds}s`
+              : "";
+          return (
+            <span key={key} data-testid={`ops-domain-${key}`}>
+              {label} {ok ? "运行中" : "不健康"}
+              {row.source_ok ? "" : " · 源断开"}
+              {age}
+              {row.restart_count ? ` · 重启 ${row.restart_count}` : ""}
+            </span>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 

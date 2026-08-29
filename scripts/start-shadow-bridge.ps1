@@ -1,5 +1,6 @@
 # 只读 Shadow：导出双量化快照并启动 Gateway/Projection/Bots。
 # 不启用 Paper，不打开 live，不读取交易密钥。
+# 关终端后仍要 24/7 值守请用 .\scripts\start-continuous-ops.ps1（独立故障域，不是本脚本的共享 while）。
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 Set-Location $Root
