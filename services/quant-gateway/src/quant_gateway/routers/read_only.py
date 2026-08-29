@@ -57,9 +57,15 @@ def preview_order(market: Market, intent: dict):
             detail=f"intent market {order_intent.market} does not match path market {market}",
         )
     preview = get_adapter(market).preview_order(order_intent.model_dump(mode="json"))
+    # Paper / Snapshot 适配器返回 OrderPreview 模型；测试假适配器返回 dict。
+    # 只认 dict 会跳过签发，submit 立刻 422 RISK_SNAPSHOT_MISSING（smoke 即此路径）。
+    if hasattr(preview, "model_dump"):
+        preview = preview.model_dump(mode="json")
     # 风险快照的唯一签发点：值由适配器按权威持仓/价格计算，网关持久化
     # 并绑定该订单意图。Bot 不能自报风控事实（无注册端点）。
     risk = preview.get("risk") if isinstance(preview, dict) else None
+    if hasattr(risk, "model_dump"):
+        risk = risk.model_dump(mode="json")
     if isinstance(risk, dict) and risk.get("risk_snapshot_id"):
         from dsh_contracts import RiskSnapshot
         from quant_gateway.routers.orders import (

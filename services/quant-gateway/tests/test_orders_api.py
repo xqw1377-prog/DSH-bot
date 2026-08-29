@@ -238,6 +238,41 @@ def test_order_submitted_when_all_gates_pass(client, risk_pass):
     assert resp.json()["status"] == "SUBMITTED"
 
 
+def test_preview_issues_snapshot_from_pydantic_order_preview(client, risk_pass):
+    """适配器返回 OrderPreview 模型时，预览必须签发快照，submit 才能过门禁。"""
+    from dsh_contracts import OrderPreview
+    from quant_gateway import storage as gw_storage
+    from quant_gateway.adapters import get_adapter
+
+    adapter = get_adapter(Market.A_SHARE)
+
+    def preview_model(intent):
+        oi = OrderIntent.model_validate(intent)
+        return OrderPreview(
+            intent=oi,
+            estimated_cost="10000",
+            estimated_slippage="0.0005",
+            risk=make_snapshot(
+                risk_snapshot_id=oi.risk_snapshot_id,
+                account_id=oi.account_id,
+                position_after=oi.quantity,
+            ),
+        )
+
+    adapter.preview_order = preview_model
+    body = make_intent(
+        idempotency_key="preview-issue-1",
+        approval_id=approved_approval(),
+    )
+    preview = client.post("/v1/markets/A_SHARE/orders/preview", json=body)
+    assert preview.status_code == 200, preview.text
+    assert gw_storage.get_risk_snapshot(body["risk_snapshot_id"]) is not None
+
+    submitted = client.post("/v1/markets/A_SHARE/orders", json=body)
+    assert submitted.status_code == 200, submitted.json()
+    assert submitted.json()["status"] == "SUBMITTED"
+
+
 def test_idempotency_replay_rejected(client, risk_pass):
     register_risk_snapshot(make_snapshot())
     body = make_intent(idempotency_key="dup-key", approval_id=approved_approval())
