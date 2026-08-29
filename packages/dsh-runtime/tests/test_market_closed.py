@@ -23,6 +23,28 @@ def test_a_share_session_closed_is_not_open():
     assert a_share_session_open(LUNCH_AT) is False
 
 
+def test_force_session_open_only_in_development(monkeypatch):
+    monkeypatch.setenv("DSH_ENV", "development")
+    monkeypatch.setenv("DSH_A_SHARE_FORCE_SESSION", "OPEN")
+    core = TradeExecutionCore(
+        name="a-stock-bot",
+        market=Market.A_SHARE,
+        gateway=object(),
+        approvals=object(),
+        account_id="paper-a-share-001",
+        mode="shadow",
+        now_fn=lambda: LUNCH_AT,
+    )
+    assert core._ashare_session_closed({"system_ok": True}) is False
+
+    monkeypatch.setenv("DSH_ENV", "production")
+    try:
+        core._ashare_session_closed({})
+        raise AssertionError("production must refuse FORCE_SESSION")
+    except RuntimeError as exc:
+        assert "development" in str(exc)
+
+
 def test_ashare_closed_does_not_open_incident():
     reset()
 
