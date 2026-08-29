@@ -60,7 +60,8 @@ jobs:
             services/quant-gateway/tests/test_snapshot_adapter.py \
             services/quant-gateway/tests/test_snapshot_readonly_gate.py \
             services/projection-api/tests/test_projection.py \
-            packages/dsh-runtime/tests/test_market_closed.py -q --tb=short
+            packages/dsh-runtime/tests/test_market_closed.py \
+            packages/dsh-runtime/tests/test_continuous_ops.py -q --tb=short
       - name: Dual-quant readonly snapshot acceptance (smoke)
         run: bash scripts/smoke_shadow_snapshot.sh
 

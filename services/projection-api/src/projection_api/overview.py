@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import os
 from datetime import UTC, datetime, time
+from pathlib import Path
 from typing import Any
 from collections.abc import Callable
 from zoneinfo import ZoneInfo
@@ -472,9 +474,84 @@ def _safe_fetch(fetch: FetchJson, path: str) -> dict | list | None:
         return None
 
 
+_OPS_DOMAIN_LABEL = {
+    "control-plane": "控制面",
+    "crypto": "Crypto 值守域",
+    "a-share": "A 股值守域",
+}
+_BOT_OPS_DOMAIN = {
+    "market-chief": "control-plane",
+    "crypto": "crypto",
+    "a-share": "a-share",
+}
+
+
+def load_ops_status(path: str | None = None) -> dict[str, Any] | None:
+    """读取持续值守 status.json。文件缺失时返回 None，不编造。"""
+    raw = path or os.environ.get("DSH_OPS_STATUS_FILE") or ".data/continuous-ops/status.json"
+    status_path = Path(raw)
+    if not status_path.is_file():
+        return None
+    try:
+        payload = json.loads(status_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    return payload
+
+
+def slim_ops_status(payload: dict[str, Any]) -> dict[str, Any]:
+    domains_in = payload.get("domains") if isinstance(payload.get("domains"), dict) else {}
+    domains: dict[str, Any] = {}
+    for name in ("control-plane", "crypto", "a-share"):
+        row = domains_in.get(name) if isinstance(domains_in.get(name), dict) else {}
+        domains[name] = {
+            "up": bool(row.get("up")),
+            "source_ok": bool(row.get("source_ok")),
+            "source_health": row.get("source_health"),
+            "last_snapshot_age_seconds": row.get("last_snapshot_age_seconds"),
+            "restart_count": int(row.get("restart_count") or 0),
+        }
+    return {
+        "isolated": bool(payload.get("isolated", True)),
+        "coupled": bool(payload.get("coupled", False)),
+        "mode": payload.get("mode") or "SHADOW",
+        "domains": domains,
+    }
+
+
+def _ops_alerts(ops: dict[str, Any]) -> list[str]:
+    alerts: list[str] = []
+    if ops.get("coupled"):
+        alerts.append("值守域耦合（不应出现：Crypto 与 A 股必须隔离）")
+    domains = ops.get("domains") if isinstance(ops.get("domains"), dict) else {}
+    for name, label in _OPS_DOMAIN_LABEL.items():
+        row = domains.get(name) if isinstance(domains.get(name), dict) else {}
+        if not row.get("up"):
+            alerts.append(f"{label} 未运行")
+        elif row.get("source_ok") is False:
+            alerts.append(f"{label} 源不健康")
+    return alerts
+
+
+def attach_ops_liveness(bots: list[dict[str, Any]], ops: dict[str, Any] | None) -> None:
+    if not ops:
+        return
+    domains = ops.get("domains") if isinstance(ops.get("domains"), dict) else {}
+    for bot in bots:
+        domain_name = _BOT_OPS_DOMAIN.get(bot.get("bot_id"))
+        row = domains.get(domain_name) if domain_name else None
+        if not isinstance(row, dict):
+            continue
+        bot["ops_liveness"] = "UP" if row.get("up") and row.get("source_ok") else "DOWN"
+        bot["ops_isolated"] = bool(ops.get("isolated", True))
+
+
 def build_overview(
     fetch: FetchJson | None = None,
     now: datetime | None = None,
+    ops: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     from projection_api.main import get_bot_tasks, get_incidents
 
@@ -518,10 +595,18 @@ def build_overview(
     live_anomaly = any(bot["mode"] == "LIVE" for bot in (crypto, ashare))
     if live_anomaly:
         alerts.append("GLOBAL MODE: SECURITY VIOLATION")
-    return {
+    ops_payload = ops if ops is not None else load_ops_status()
+    ops_slim = slim_ops_status(ops_payload) if ops_payload else None
+    attach_ops_liveness(bots, ops_slim)
+    if ops_slim:
+        alerts.extend(_ops_alerts(ops_slim))
+    result = {
         "as_of": _now(),
         "global_mode": global_mode(modes),
         "live_anomaly": live_anomaly,
         "alerts": list(dict.fromkeys(alerts)),
         "bots": bots,
     }
+    if ops_slim:
+        result["ops"] = ops_slim
+    return result

@@ -12,10 +12,14 @@ import signal
 import subprocess
 import sys
 import time
+from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 
 import httpx
 import pytest
+from dsh_contracts import Market, OrderIntent, RiskSnapshot
+from quant_gateway.routers.orders import register_risk_snapshot, snapshot_binding_digest
 
 ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
@@ -26,15 +30,16 @@ body = json.loads(sys.argv[2])
 headers = {"X-API-Key": sys.argv[3]}
 try:
     r = httpx.post(sys.argv[1] + "/v1/markets/CRYPTO/orders", json=body, headers=headers, timeout=30)
-    print(r.status_code)
+    print(r.status_code if r.status_code in (200, 409) else f"{r.status_code} {r.text}")
 except Exception as e:
     print("ERR", e)
 """
 
 
 @pytest.fixture()
-def multiworker_gateway(tmp_path):
+def multiworker_gateway(tmp_path, monkeypatch):
     db = tmp_path / "gw.db"
+    monkeypatch.setenv("QUANT_GATEWAY_DB", str(db))
     env = dict(
         os.environ,
         QUANT_GATEWAY_DB=str(db),
@@ -120,27 +125,12 @@ def test_concurrent_processes_submit_exactly_once(multiworker_gateway, tmp_path)
     )
     assert approval.status_code == 201, approval.text
     approval = approval.json()
-    httpx.post(
+    decided = httpx.post(
         base + f"/v1/approvals/{approval['approval_id']}/decide",
         json={"decision": "APPROVED"},
         headers=bff_headers,
     )
-    snapshot = httpx.post(
-        base + "/v1/markets/CRYPTO/risk-snapshots",
-        json={
-            "risk_snapshot_id": "rs-mw",
-            "market": "CRYPTO",
-            "account_id": "paper-crypto-001",
-            "position_before": "0",
-            "position_after": "0.01",
-            "risk_budget_delta": "1",
-            "worst_case_loss": "1",
-            "limits_hit": [],
-            "as_of": "2026-01-01T00:00:00Z",
-        },
-        headers=bot_headers,
-    )
-    assert snapshot.status_code == 201, snapshot.text
+    assert decided.status_code == 200, decided.text
     body = {
         "idempotency_key": "mw-key-1",
         "market": "CRYPTO", "account_id": "paper-crypto-001",
@@ -150,6 +140,23 @@ def test_concurrent_processes_submit_exactly_once(multiworker_gateway, tmp_path)
         "signal_snapshot_id": "sig-mw", "risk_snapshot_id": "rs-mw",
         "approval_id": approval["approval_id"],
     }
+    intent = OrderIntent.model_validate(body)
+    # 风险快照无公开 HTTP 写入端；由网关预览签发，测试直接注入共享 SQLite。
+    # as_of 必须在 TTL（600s）内，否则 PRE_SUBMIT 422 RISK_SNAPSHOT_STALE。
+    register_risk_snapshot(
+        RiskSnapshot(
+            risk_snapshot_id="rs-mw",
+            market=Market.CRYPTO,
+            account_id="paper-crypto-001",
+            position_before=Decimal("0"),
+            position_after=Decimal("0.01"),
+            risk_budget_delta=Decimal("1"),
+            worst_case_loss=Decimal("1"),
+            limits_hit=[],
+            as_of=datetime.now(UTC),
+        ),
+        snapshot_binding_digest(intent),
+    )
 
     script = tmp_path / "submit.py"
     script.write_text(SUBMIT_SCRIPT)

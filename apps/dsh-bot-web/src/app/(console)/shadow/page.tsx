@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ChiefBriefing, ShadowDecision } from "@dsh-bot/client-sdk";
 import { requirePageViewer } from "@/lib/page-auth";
 import { projection } from "@/lib/projection";
@@ -20,7 +21,7 @@ export default async function ShadowPage() {
       <p>仅模拟，不会下单。这里是账本，不是今日结论。</p>
       {today && (
         <p style={{ marginTop: 0 }}>
-          {today.headline} · <a href="/">回今日看板</a>
+          {today.headline} · <Link href="/">回今日看板</Link>
         </p>
       )}
       {briefing?.as_of && (

@@ -6,5 +6,7 @@ export {
   type ChiefAnswer,
   type BotOverview,
   type BotsOverview,
+  type DualOpsLiveness,
   type GlobalMode,
+  type OpsDomainStatus,
 } from "./projection-client.js";

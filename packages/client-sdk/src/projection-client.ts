@@ -207,11 +207,32 @@ export type BotOverview = {
   snapshot_age_seconds?: number | null;
   export_age_seconds?: number | null;
   connection: "CONNECTED" | "DISCONNECTED";
+  ops_liveness?: "UP" | "DOWN";
+  ops_isolated?: boolean;
   counts: {
     pending_approvals: number;
     open_orders: number;
     unknown_orders: number;
     incidents: number;
+  };
+};
+
+export type OpsDomainStatus = {
+  up: boolean;
+  source_ok: boolean;
+  source_health?: string | null;
+  last_snapshot_age_seconds?: number | null;
+  restart_count: number;
+};
+
+export type DualOpsLiveness = {
+  isolated: boolean;
+  coupled: boolean;
+  mode?: string;
+  domains: {
+    "control-plane": OpsDomainStatus;
+    crypto: OpsDomainStatus;
+    "a-share": OpsDomainStatus;
   };
 };
 
@@ -221,6 +242,7 @@ export type BotsOverview = {
   live_anomaly: boolean;
   alerts: string[];
   bots: BotOverview[];
+  ops?: DualOpsLiveness;
 };
 
 export type IncidentEvent = {

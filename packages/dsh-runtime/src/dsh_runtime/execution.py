@@ -6,6 +6,7 @@ Crypto / A 股等专业 Bot 只提供市场、账户和运行模式；
 Shadow 是运行模式：预览后记 SHADOW_RECORDED，禁止 request_order。
 """
 
+import os
 from collections.abc import Callable
 from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
@@ -1063,6 +1064,21 @@ class TradeExecutionCore:
     def _ashare_session_closed(self, health: dict) -> bool:
         if self.market != Market.A_SHARE:
             return False
+        # 仅 development：让 24/7 smoke 能走 Paper 收口，不改真实时段算法。
+        forced = os.environ.get("DSH_A_SHARE_FORCE_SESSION", "").strip().upper()
+        if forced:
+            if os.environ.get("DSH_ENV", "production") != "development":
+                raise RuntimeError(
+                    "DSH_A_SHARE_FORCE_SESSION is only allowed when "
+                    "DSH_ENV=development; fail-closed"
+                )
+            if forced == "OPEN":
+                return False
+            if forced == "CLOSED":
+                return True
+            raise RuntimeError(
+                f"DSH_A_SHARE_FORCE_SESSION={forced!r} must be OPEN or CLOSED"
+            )
         declared = str(health.get("market_session") or "").upper()
         if declared == "CLOSED":
             return True

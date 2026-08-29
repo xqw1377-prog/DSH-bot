@@ -82,6 +82,8 @@ cp .env.local.example .env.local   # 统一 DSH_ENV / 账户 / DB / 服务地址
 
 双量化只读 Shadow（不改 6celue / ZISU 引擎，不下单）：见
 `docs/dual-quant-readonly-snapshot-bridge.md` 与 `.env.shadow.example`。
+关终端后的 24/7 值守（独立故障域，不启 live）：`.\scripts\start-continuous-ops.ps1`，
+说明见 `docs/local-runbook.md`。
 
 ### 环境变量
 

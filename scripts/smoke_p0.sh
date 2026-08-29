@@ -42,6 +42,10 @@ export DSH_CRYPTO_ACCOUNT_ID="${DSH_CRYPTO_ACCOUNT_ID:-$PAPER_CRYPTO_ACCOUNT_ID}
 export DSH_A_SHARE_ACCOUNT_ID="${DSH_A_SHARE_ACCOUNT_ID:-$PAPER_A_SHARE_ACCOUNT_ID}"
 export DSH_CRYPTO_MARKET=CRYPTO
 export DSH_CRYPTO_MIN_STRENGTH=0.6
+# 周末/闭市也要能跑 A 股 Paper 收口；生产拒绝该变量。
+export DSH_A_SHARE_FORCE_SESSION="${DSH_A_SHARE_FORCE_SESSION:-OPEN}"
+# Paper 茅台 1 手名义约 16.8 万，默认预算 10 万会 RISK_CHECK_REJECTED。
+export RISK_BUDGET_A_SHARE_MAX_POSITION="${RISK_BUDGET_A_SHARE_MAX_POSITION:-500000}"
 
 PIDS=()
 AUDITOR_PID=""
@@ -266,7 +270,14 @@ start_core
 start_auditor
 wait_health 1
 
-curl -sf "$QUANT_GATEWAY_URL/v1/approvals/$APPROVAL_ID" | python -c "import json,sys; a=json.load(sys.stdin); assert a['status']=='APPROVED', a"
+curl -sf "$QUANT_GATEWAY_URL/v1/approvals/$APPROVAL_ID" | python -c "
+import json,sys
+a=json.load(sys.stdin)
+# 下单已一次性消费审批；重启后账本应仍是 CONSUMED，不是回到 APPROVED。
+assert a['status']=='CONSUMED', a
+assert a.get('consumed_order_id'), a
+print('approval recovered', a['approval_id'], a['consumed_order_id'])
+"
 curl -sf "$QUANT_GATEWAY_URL/v1/markets/CRYPTO/orders/$ORDER_ID" | python -c "import json,sys; s=json.load(sys.stdin); assert s['status']=='FILLED', s"
 
 python scripts/run_crypto_bot.py --once

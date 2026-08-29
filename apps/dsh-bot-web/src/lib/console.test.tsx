@@ -239,6 +239,46 @@ describe("只读三 Bot 控制台", () => {
     expect(inert.disabled).toBe(true);
   });
 
+  it("双系统值守条展示隔离且没有 LIVE 选择器", () => {
+    const html = renderToStaticMarkup(
+      <BotConsole
+        overview={{
+          ...overview(),
+          global_mode: "SHADOW",
+          ops: {
+            isolated: true,
+            coupled: false,
+            mode: "SHADOW",
+            domains: {
+              "control-plane": {
+                up: true,
+                source_ok: true,
+                restart_count: 0,
+              },
+              crypto: {
+                up: true,
+                source_ok: true,
+                last_snapshot_age_seconds: 8,
+                restart_count: 1,
+              },
+              "a-share": {
+                up: true,
+                source_ok: false,
+                restart_count: 0,
+              },
+            },
+          },
+        }}
+      />,
+    );
+    expect(html).toContain("data-testid=\"ops-liveness\"");
+    expect(html).toContain("隔离");
+    expect(html).toContain("SHADOW · 非 LIVE");
+    expect(html).toContain("A股 不健康");
+    expect(hasLiveSelector(html)).toBe(false);
+    expect(html).not.toContain("GLOBAL MODE: LIVE");
+  });
+
   it("Shadow 全局模式只展示 SHADOW，没有 LIVE 选择器", () => {
     const html = renderToStaticMarkup(
       <ModeBanner globalMode="SHADOW" liveAnomaly={false} />,

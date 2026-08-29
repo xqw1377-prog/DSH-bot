@@ -23,6 +23,7 @@ def projection_dev_defaults(monkeypatch):
     monkeypatch.setenv("DSH_ENV", "development")
     monkeypatch.delenv("PROJECTION_API_KEY", raising=False)
     monkeypatch.delenv("PROJECTION_API_KEYS", raising=False)
+    monkeypatch.setenv("DSH_OPS_STATUS_FILE", "/tmp/dsh-ops-status-missing.json")
 
 
 @pytest.fixture()
@@ -495,6 +496,56 @@ def test_recovered_data_incidents_do_not_keep_risk_red(monkeypatch):
     assert ashare["risk"] == "NORMAL"
     assert crypto["counts"]["incidents"] == 0
     assert ashare["counts"]["incidents"] == 0
+
+
+def test_bots_overview_surfaces_isolated_ops_liveness(monkeypatch):
+    monkeypatch.setenv("DSH_CRYPTO_MODE", "shadow")
+    monkeypatch.setenv("DSH_A_SHARE_MODE", "shadow")
+    monkeypatch.setattr(projection_main, "get_bot_tasks", lambda: [])
+    monkeypatch.setattr(projection_main, "get_incidents", lambda limit=50: [])
+
+    def fetch(path: str):
+        return _health(True) if "health" in path else []
+
+    from projection_api.overview import build_overview
+
+    ops = {
+        "isolated": True,
+        "coupled": False,
+        "mode": "SHADOW",
+        "domains": {
+            "control-plane": {
+                "up": True,
+                "source_ok": True,
+                "restart_count": 0,
+                "last_snapshot_age_seconds": None,
+            },
+            "crypto": {
+                "up": True,
+                "source_ok": True,
+                "restart_count": 1,
+                "last_snapshot_age_seconds": 12,
+            },
+            "a-share": {
+                "up": True,
+                "source_ok": False,
+                "source_health": "http_error=ConnectionError",
+                "restart_count": 0,
+                "last_snapshot_age_seconds": 40,
+            },
+        },
+    }
+    body = build_overview(fetch, now=_SESSION_OPEN, ops=ops)
+    assert body["ops"]["isolated"] is True
+    assert body["ops"]["coupled"] is False
+    assert body["ops"]["domains"]["a-share"]["source_ok"] is False
+    crypto = next(b for b in body["bots"] if b["bot_id"] == "crypto")
+    ashare = next(b for b in body["bots"] if b["bot_id"] == "a-share")
+    assert crypto["ops_liveness"] == "UP"
+    assert ashare["ops_liveness"] == "DOWN"
+    assert any("A 股值守域 源不健康" in a for a in body["alerts"])
+    assert body["global_mode"] == "SHADOW"
+    assert body["live_anomaly"] is False
 
 
 def test_overview_requires_service_identity_in_production(monkeypatch):
