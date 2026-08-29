@@ -18,8 +18,8 @@ from pathlib import Path
 
 import httpx
 import pytest
-from dsh_contracts import Market, RiskSnapshot
-from quant_gateway.routers.orders import register_risk_snapshot
+from dsh_contracts import Market, OrderIntent, RiskSnapshot
+from quant_gateway.routers.orders import register_risk_snapshot, snapshot_binding_digest
 
 ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
@@ -30,7 +30,7 @@ body = json.loads(sys.argv[2])
 headers = {"X-API-Key": sys.argv[3]}
 try:
     r = httpx.post(sys.argv[1] + "/v1/markets/CRYPTO/orders", json=body, headers=headers, timeout=30)
-    print(r.status_code)
+    print(r.status_code if r.status_code in (200, 409) else f"{r.status_code} {r.text}")
 except Exception as e:
     print("ERR", e)
 """
@@ -125,12 +125,24 @@ def test_concurrent_processes_submit_exactly_once(multiworker_gateway, tmp_path)
     )
     assert approval.status_code == 201, approval.text
     approval = approval.json()
-    httpx.post(
+    decided = httpx.post(
         base + f"/v1/approvals/{approval['approval_id']}/decide",
         json={"decision": "APPROVED"},
         headers=bff_headers,
     )
+    assert decided.status_code == 200, decided.text
+    body = {
+        "idempotency_key": "mw-key-1",
+        "market": "CRYPTO", "account_id": "paper-crypto-001",
+        "strategy_id": "s", "strategy_version": "1",
+        "symbol": "BTCUSDT", "side": "BUY", "quantity": "0.01",
+        "valid_until": "2030-01-01T00:00:00Z",
+        "signal_snapshot_id": "sig-mw", "risk_snapshot_id": "rs-mw",
+        "approval_id": approval["approval_id"],
+    }
+    intent = OrderIntent.model_validate(body)
     # 风险快照无公开 HTTP 写入端；由网关预览签发，测试直接注入共享 SQLite。
+    # as_of 必须在 TTL（600s）内，否则 PRE_SUBMIT 422 RISK_SNAPSHOT_STALE。
     register_risk_snapshot(
         RiskSnapshot(
             risk_snapshot_id="rs-mw",
@@ -141,18 +153,10 @@ def test_concurrent_processes_submit_exactly_once(multiworker_gateway, tmp_path)
             risk_budget_delta=Decimal("1"),
             worst_case_loss=Decimal("1"),
             limits_hit=[],
-            as_of=datetime(2026, 1, 1, tzinfo=UTC),
-        )
+            as_of=datetime.now(UTC),
+        ),
+        snapshot_binding_digest(intent),
     )
-    body = {
-        "idempotency_key": "mw-key-1",
-        "market": "CRYPTO", "account_id": "paper-crypto-001",
-        "strategy_id": "s", "strategy_version": "1",
-        "symbol": "BTCUSDT", "side": "BUY", "quantity": "0.01",
-        "valid_until": "2030-01-01T00:00:00Z",
-        "signal_snapshot_id": "sig-mw", "risk_snapshot_id": "rs-mw",
-        "approval_id": approval["approval_id"],
-    }
 
     script = tmp_path / "submit.py"
     script.write_text(SUBMIT_SCRIPT)
