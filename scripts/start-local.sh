@@ -19,6 +19,15 @@ if [[ ! -f "$ENV_FILE" ]]; then
   fi
 fi
 load_env "$ENV_FILE"
+bash "$ROOT/scripts/ensure_actor_keys.sh"
+if [[ -f "$ENV_FILE" ]]; then
+  load_env "$ENV_FILE"
+fi
+export DSH_ACTOR_KID="${DSH_ACTOR_KID:-actor-1}"
+export DSH_ACTOR_PUBLIC_KEY_FILE="${DSH_ACTOR_PUBLIC_KEY_FILE:-$ROOT/.data/keys/actor-1.pub.pem}"
+export DSH_ACTOR_PRIVATE_KEY_FILE="${DSH_ACTOR_PRIVATE_KEY_FILE:-$ROOT/.data/keys/actor-1.pem}"
+export DSH_CSRF_SECRET="${DSH_CSRF_SECRET:-$(tr -d '\n' < "$ROOT/.data/keys/csrf.secret")}"
+export DSH_WEB_ORIGIN="${DSH_WEB_ORIGIN:-http://127.0.0.1:3000}"
 
 if [[ -f .venv/bin/activate ]]; then
   # shellcheck disable=SC1091

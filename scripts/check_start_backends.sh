@@ -23,7 +23,8 @@ expect_refuse "paper" env DSH_ENV=production QUANT_GATEWAY_API_KEYS="k/n:read,wr
   DSH_ACTOR_PUBLIC_KEY="dummy" DSH_LOCAL_PAPER=1 bash "$ROOT/scripts/start-backends.sh"
 expect_refuse "missing keys" env DSH_ENV=production QUANT_GATEWAY_API_KEYS= \
   bash "$ROOT/scripts/start-backends.sh"
-expect_refuse "missing actor public key" env DSH_ENV=production \
+expect_refuse "missing actor public key" env -u DSH_ACTOR_PUBLIC_KEY \
+  -u DSH_ACTOR_PUBLIC_KEY_FILE DSH_ENV=production \
   QUANT_GATEWAY_API_KEYS="k/n:read,write" \
   RISK_POLICY_API_KEY=k STRATEGY_EVOLUTION_API_KEY=k \
   STRATEGY_EVOLUTION_GATEWAY_API_KEY=k RISK_AUDITOR_API_KEY=k \

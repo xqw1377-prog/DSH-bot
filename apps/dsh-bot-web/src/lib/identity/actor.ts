@@ -4,6 +4,7 @@ import {
   createSign,
   randomUUID,
 } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { NextResponse } from "next/server";
 import type { Principal } from "./types";
 
@@ -20,8 +21,16 @@ export function actorKid(): string {
   return process.env.DSH_ACTOR_KID?.trim() || "actor-1";
 }
 
+function pemFromEnv(inlineKey: string, fileKey: string): string {
+  const inline = process.env[inlineKey]?.trim() || "";
+  if (inline) return inline.replace(/\\n/g, "\n");
+  const file = process.env[fileKey]?.trim();
+  if (!file) return "";
+  return readFileSync(file, "utf8").trim();
+}
+
 export function actorPrivatePem(): string {
-  return process.env.DSH_ACTOR_PRIVATE_KEY?.trim() || "";
+  return pemFromEnv("DSH_ACTOR_PRIVATE_KEY", "DSH_ACTOR_PRIVATE_KEY_FILE");
 }
 
 export function bodySha256(body: string): string {

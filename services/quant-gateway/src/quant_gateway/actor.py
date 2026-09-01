@@ -12,6 +12,7 @@ import os
 import threading
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from cryptography.exceptions import InvalidSignature
@@ -41,11 +42,23 @@ def _b64url_decode(segment: str) -> bytes:
     return base64.urlsafe_b64decode(segment + ("=" * padding_len))
 
 
+def _pem_from_env(value_key: str, file_key: str) -> str:
+    raw = os.environ.get(value_key, "").strip()
+    if raw:
+        return raw.replace("\\n", "\n")
+    path = os.environ.get(file_key, "").strip()
+    if not path:
+        return ""
+    return Path(path).read_text(encoding="utf-8").strip()
+
+
 def _load_public_keys() -> dict[str, Any]:
     keys: dict[str, Any] = {}
-    current = os.environ.get("DSH_ACTOR_PUBLIC_KEY", "").strip()
+    current = _pem_from_env("DSH_ACTOR_PUBLIC_KEY", "DSH_ACTOR_PUBLIC_KEY_FILE")
     kid = os.environ.get("DSH_ACTOR_KID", "actor-1").strip() or "actor-1"
-    previous = os.environ.get("DSH_ACTOR_PREVIOUS_PUBLIC_KEY", "").strip()
+    previous = _pem_from_env(
+        "DSH_ACTOR_PREVIOUS_PUBLIC_KEY", "DSH_ACTOR_PREVIOUS_PUBLIC_KEY_FILE"
+    )
     previous_kid = os.environ.get("DSH_ACTOR_PREVIOUS_KID", "actor-0").strip() or "actor-0"
     if current:
         keys[kid] = serialization.load_pem_public_key(current.encode())

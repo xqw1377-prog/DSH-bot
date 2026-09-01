@@ -257,6 +257,7 @@ def test_actor_jwt_without_service_key_is_401(monkeypatch, tmp_path):
 def test_production_without_actor_public_key_is_503(monkeypatch, tmp_path):
     _env(monkeypatch, tmp_path, "")
     monkeypatch.delenv("DSH_ACTOR_PUBLIC_KEY", raising=False)
+    monkeypatch.delenv("DSH_ACTOR_PUBLIC_KEY_FILE", raising=False)
     approval_id = _create_approval()
     resp = client.post(
         f"/v1/approvals/{approval_id}/decide",
@@ -264,6 +265,18 @@ def test_production_without_actor_public_key_is_503(monkeypatch, tmp_path):
         headers={"X-API-Key": "bff-secret"},
     )
     assert resp.status_code == 503
+
+
+def test_actor_jwt_loads_public_key_from_file(monkeypatch, tmp_path):
+    private_pem, public_pem = generate_test_keypair()
+    pub = tmp_path / "actor-1.pub.pem"
+    pub.write_text(public_pem)
+    _env(monkeypatch, tmp_path, "")
+    monkeypatch.delenv("DSH_ACTOR_PUBLIC_KEY", raising=False)
+    monkeypatch.setenv("DSH_ACTOR_PUBLIC_KEY_FILE", str(pub))
+    approval_id = _create_approval()
+    decided = _decide(private_pem, approval_id, ["Approver"])
+    assert decided.status_code == 200, decided.text
 
 
 def test_bot_writes_do_not_require_actor_jwt(monkeypatch, tmp_path):

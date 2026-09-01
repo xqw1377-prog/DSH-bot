@@ -22,8 +22,12 @@ if [[ -z "${QUANT_GATEWAY_API_KEYS:-}" ]]; then
   exit 1
 fi
 
+if [[ -z "${DSH_ACTOR_PUBLIC_KEY:-}" && -n "${DSH_ACTOR_PUBLIC_KEY_FILE:-}" && -f "${DSH_ACTOR_PUBLIC_KEY_FILE}" ]]; then
+  DSH_ACTOR_PUBLIC_KEY="$(cat "$DSH_ACTOR_PUBLIC_KEY_FILE")"
+  export DSH_ACTOR_PUBLIC_KEY
+fi
 if [[ -z "${DSH_ACTOR_PUBLIC_KEY:-}" ]]; then
-  echo "refusing to start: DSH_ACTOR_PUBLIC_KEY is required for human write actor assertion." >&2
+  echo "refusing to start: DSH_ACTOR_PUBLIC_KEY or DSH_ACTOR_PUBLIC_KEY_FILE is required for human write actor assertion." >&2
   exit 1
 fi
 
