@@ -70,6 +70,16 @@ def test_gateway_refuses_to_start_without_auth_in_production(monkeypatch):
     enforce_startup_auth()
 
 
+def test_gateway_db_refuses_memory_in_production(monkeypatch):
+    from quant_gateway import storage
+
+    monkeypatch.setenv("DSH_ENV", "production")
+    monkeypatch.delenv("QUANT_GATEWAY_DB", raising=False)
+    storage.reset()
+    with pytest.raises(RuntimeError, match="QUANT_GATEWAY_DB"):
+        storage._db_path()
+
+
 def test_audit_trail_recorded(tmp_path, monkeypatch):
     _persisted_db(tmp_path, monkeypatch)
     created = client.post("/v1/approvals", json={

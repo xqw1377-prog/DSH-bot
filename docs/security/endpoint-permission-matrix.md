@@ -1,7 +1,7 @@
 # 端点权限矩阵
 
 配合 `docs/security/identity-trust-model.md`。
-Identity/IAP 里程碑**保持开启**；三项传输 ADR 仍为 `PROPOSED/UNDECIDED`。
+Identity/IAP 里程碑**保持开启**；三项传输 ADR 已为 `Accepted`（见 `docs/adr/`）。
 浏览器只打 IAP 与 Next BFF。Gateway / Projection / Incident / Evolution / 量化系统对浏览器不可达。
 
 列含义：
@@ -76,8 +76,8 @@ Identity/IAP 里程碑**保持开启**；三项传输 ADR 仍为 `PROPOSED/UNDEC
 | GET | `/v1/audit` | BFF、审计服务 | `read` | Viewer（经 BFF） | 否 | 否 | 401/403 |
 | POST | `/v1/markets/{m}/orders/preview` | 市场 Bot、BFF | `read` | — | 否 | 否 | 401/403 |
 | POST | `/v1/approvals` | 市场 Bot | `write` | —（Bot 发起，actor=bot） | 否 | 是 | 401/403 |
-| POST | `/v1/approvals/{id}/decide` | **仅写 BFF** | `write` | Approver | 否* | 是 | 401/403；无 actor 403 |
-| POST | `/v1/markets/{m}/risk-snapshots` | 市场 Bot | `write` | — | 否 | 是 | 401/403 |
+| POST | `/v1/approvals/{id}/decide` | **仅写 BFF** | `write` | Approver + Actor JWT | 否* | 是 | 401/403/503；无 actor 403 |
+| POST | `/v1/markets/{m}/risk-snapshots` | **已删除** | — | — | — | — | 404；快照只由 preview 签发 |
 | POST | `/v1/markets/{m}/orders` | **仅该市场 Runtime** | `write` | —（须已批准） | 否 | 是 | 401/403 |
 | POST | `/v1/markets/{m}/orders/{id}/cancel` | 市场 Bot 或写 BFF | `write` | RiskOperator（若经 BFF） | 否* | 是 | 401/403 |
 | POST | `/v1/markets/{m}/emergency-stop` | **仅写 BFF** | `write` | RiskOperator | 否* | 是 | 401/403 |
@@ -87,8 +87,8 @@ Identity/IAP 里程碑**保持开启**；三项传输 ADR 仍为 `PROPOSED/UNDEC
 
 `*` CSRF 在 BFF 终止。Gateway 不收浏览器，故自身无 CSRF。
 
-Decide 必须同时具备：BFF `write` Key **和** `actor_principal`。缺一即失败。
-请求体 `decided_by` 不作为主体。
+Decide / emergency-stop / kill-switch resume / strategy pause|resume 必须同时具备：BFF `write` Key **和** 短期 Actor JWT（`X-Actor-Assertion`）。缺一即失败。
+请求体 `decided_by` 不作为主体。开发环境未配公钥时才接受 `X-Actor-Id`。
 
 ## Projection（仅 BFF）
 

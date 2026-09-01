@@ -120,34 +120,38 @@ def test_concurrent_processes_submit_exactly_once(multiworker_gateway, tmp_path)
     )
     assert approval.status_code == 201, approval.text
     approval = approval.json()
-    httpx.post(
+    decided = httpx.post(
         base + f"/v1/approvals/{approval['approval_id']}/decide",
         json={"decision": "APPROVED"},
         headers=bff_headers,
     )
-    snapshot = httpx.post(
-        base + "/v1/markets/CRYPTO/risk-snapshots",
+    assert decided.status_code == 200, decided.text
+    preview = httpx.post(
+        base + "/v1/markets/CRYPTO/orders/preview",
         json={
-            "risk_snapshot_id": "rs-mw",
+            "idempotency_key": "mw-key-1",
             "market": "CRYPTO",
             "account_id": "paper-crypto-001",
-            "position_before": "0",
-            "position_after": "0.01",
-            "risk_budget_delta": "1",
-            "worst_case_loss": "1",
-            "limits_hit": [],
-            "as_of": "2026-01-01T00:00:00Z",
+            "strategy_id": "s",
+            "strategy_version": "1",
+            "symbol": "BTCUSDT",
+            "side": "BUY",
+            "quantity": "0.01",
+            "valid_until": "2030-01-01T00:00:00Z",
+            "signal_snapshot_id": "sig-mw",
+            "risk_snapshot_id": "rs-mw",
         },
         headers=bot_headers,
     )
-    assert snapshot.status_code == 201, snapshot.text
+    assert preview.status_code == 200, preview.text
+    issued_snapshot = preview.json()["risk"]["risk_snapshot_id"]
     body = {
         "idempotency_key": "mw-key-1",
         "market": "CRYPTO", "account_id": "paper-crypto-001",
         "strategy_id": "s", "strategy_version": "1",
         "symbol": "BTCUSDT", "side": "BUY", "quantity": "0.01",
         "valid_until": "2030-01-01T00:00:00Z",
-        "signal_snapshot_id": "sig-mw", "risk_snapshot_id": "rs-mw",
+        "signal_snapshot_id": "sig-mw", "risk_snapshot_id": issued_snapshot,
         "approval_id": approval["approval_id"],
     }
 

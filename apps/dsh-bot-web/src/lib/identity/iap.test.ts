@@ -5,6 +5,7 @@ import { POST as emergencyStop } from "@/app/api/control/emergency-stop/route";
 import { GET as getProjection } from "@/app/api/projection/[...path]/route";
 import { resetJwksCacheForTests, setJwksTestHooks } from "@/lib/identity";
 import { rolesFromGroups } from "@/lib/identity/group-role-mapping";
+import { issueCsrf } from "@/lib/write-guard";
 import { IAP_JWKS_CACHE_TTL_SECONDS, type Jwk } from "./types";
 
 const ISSUER = "https://iap.test";
@@ -92,6 +93,7 @@ const IAP_ENV = {
 const savedEnv = { ...process.env };
 const realFetch = globalThis.fetch;
 let gatewayCalls = 0;
+let gatewayHeaders: string[] = [];
 let jwksCalls = 0;
 let currentNow = NOW_MS;
 let fetchedUrls: string[] = [];
@@ -105,7 +107,8 @@ function applyEnv(extra: Record<string, string | undefined> = {}): void {
       key.startsWith("DSH_") ||
       key === "PROJECTION_API_URL" ||
       key === "PROJECTION_API_KEY" ||
-      key === "QUANT_GATEWAY_URL"
+      key === "QUANT_GATEWAY_URL" ||
+      key.startsWith("DSH_ACTOR_")
     ) {
       delete process.env[key];
     }
@@ -124,6 +127,7 @@ function projectionRequest(headers?: HeadersInit): Request {
 beforeEach(() => {
   applyEnv();
   gatewayCalls = 0;
+  gatewayHeaders = [];
   jwksCalls = 0;
   currentNow = NOW_MS;
   fetchedUrls = [];
@@ -137,10 +141,12 @@ beforeEach(() => {
       return jwksImpl();
     },
   });
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.includes("/v1/approvals/") || url.includes("emergency-stop")) {
       gatewayCalls += 1;
+      const headers = new Headers(init?.headers);
+      gatewayHeaders.push(headers.get("x-actor-assertion") || "");
       return new Response(JSON.stringify({ ok: true }), { status: 200 });
     }
     return new Response(JSON.stringify({ system_ok: true }), { status: 200 });
@@ -372,6 +378,60 @@ describe("IAP Viewer BFF", () => {
     });
     expect(badHost.status).toBe(503);
     expect(jwksCalls).toBe(0);
+  });
+
+  it("生产写路径无 Actor 私钥则 503 且不打 Gateway", async () => {
+    applyEnv({
+      DSH_CSRF_SECRET: "csrf-secret",
+      DSH_WEB_ORIGIN: "https://bot.test",
+    });
+    const issued = issueCsrf();
+    if ("error" in issued) throw new Error("csrf should issue");
+    const token = signJwt(KEY_A, { groups: ["dsh-approvers"] });
+    const decide = await decideApproval(
+      new Request("http://bff.test/api/approvals/appr-1/decide", {
+        method: "POST",
+        headers: bearer(token, {
+          "content-type": "application/json",
+          origin: "https://bot.test",
+          "x-csrf-token": issued.token,
+          cookie: `dsh_csrf=${issued.token}`,
+        }),
+        body: JSON.stringify({ decision: "APPROVED" }),
+      }),
+      { params: Promise.resolve({ id: "appr-1" }) },
+    );
+    expect(decide.status).toBe(503);
+    expect(gatewayCalls).toBe(0);
+  });
+
+  it("生产 Approver 签发 Actor JWT 后才打 Gateway", async () => {
+    const pair = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    applyEnv({
+      DSH_CSRF_SECRET: "csrf-secret",
+      DSH_WEB_ORIGIN: "https://bot.test",
+      DSH_ACTOR_PRIVATE_KEY: pair.privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+      DSH_ACTOR_KID: "actor-1",
+    });
+    const issued = issueCsrf();
+    if ("error" in issued) throw new Error("csrf should issue");
+    const token = signJwt(KEY_A, { groups: ["dsh-approvers"] });
+    const decide = await decideApproval(
+      new Request("http://bff.test/api/approvals/appr-1/decide", {
+        method: "POST",
+        headers: bearer(token, {
+          "content-type": "application/json",
+          origin: "https://bot.test",
+          "x-csrf-token": issued.token,
+          cookie: `dsh_csrf=${issued.token}`,
+        }),
+        body: JSON.stringify({ decision: "APPROVED" }),
+      }),
+      { params: Promise.resolve({ id: "appr-1" }) },
+    );
+    expect(decide.status).toBe(200);
+    expect(gatewayCalls).toBe(1);
+    expect(gatewayHeaders[0]).toMatch(/^eyJ/);
   });
 });
 

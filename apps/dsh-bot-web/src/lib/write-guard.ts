@@ -3,13 +3,29 @@ import { NextResponse } from "next/server";
 
 const CSRF_COOKIE = "dsh_csrf";
 
-function csrfSecret(): string {
-  return process.env.DSH_CSRF_SECRET || process.env.DSH_SESSION_USER || "dev-csrf";
+function csrfSecret(): string | null {
+  const configured = process.env.DSH_CSRF_SECRET?.trim();
+  if (configured) return configured;
+  if (process.env.DSH_ENV === "development") {
+    return process.env.DSH_SESSION_USER || "dev-csrf";
+  }
+  return null;
 }
 
-export function issueCsrf(): { token: string; cookie: string } {
+export function issueCsrf():
+  | { token: string; cookie: string }
+  | { error: NextResponse } {
+  const secret = csrfSecret();
+  if (!secret) {
+    return {
+      error: NextResponse.json(
+        { detail: "csrf fail-closed: DSH_CSRF_SECRET required in production" },
+        { status: 503 },
+      ),
+    };
+  }
   const nonce = randomBytes(16).toString("hex");
-  const mac = createHmac("sha256", csrfSecret()).update(nonce).digest("hex");
+  const mac = createHmac("sha256", secret).update(nonce).digest("hex");
   const token = `${nonce}.${mac}`;
   const secure = process.env.DSH_ENV === "production" ? "; Secure" : "";
   const cookie = `${CSRF_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict${secure}`;
@@ -66,11 +82,18 @@ export function assertCsrf(request: Request): NextResponse | null {
       { status: 403 },
     );
   }
+  const secret = csrfSecret();
+  if (!secret) {
+    return NextResponse.json(
+      { detail: "csrf fail-closed: DSH_CSRF_SECRET required in production" },
+      { status: 503 },
+    );
+  }
   const [nonce, mac] = headerToken.split(".");
   if (!nonce || !mac) {
     return NextResponse.json({ detail: "csrf token rejected" }, { status: 403 });
   }
-  const expected = createHmac("sha256", csrfSecret()).update(nonce).digest("hex");
+  const expected = createHmac("sha256", secret).update(nonce).digest("hex");
   if (expected !== mac) {
     return NextResponse.json({ detail: "csrf token rejected" }, { status: 403 });
   }

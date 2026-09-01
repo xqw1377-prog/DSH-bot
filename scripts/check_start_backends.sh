@@ -20,8 +20,15 @@ expect_refuse() {
 
 expect_refuse "development" env DSH_ENV=development bash "$ROOT/scripts/start-backends.sh"
 expect_refuse "paper" env DSH_ENV=production QUANT_GATEWAY_API_KEYS="k/n:read,write" \
-  DSH_LOCAL_PAPER=1 bash "$ROOT/scripts/start-backends.sh"
+  DSH_ACTOR_PUBLIC_KEY="dummy" DSH_LOCAL_PAPER=1 bash "$ROOT/scripts/start-backends.sh"
 expect_refuse "missing keys" env DSH_ENV=production QUANT_GATEWAY_API_KEYS= \
+  bash "$ROOT/scripts/start-backends.sh"
+expect_refuse "missing actor public key" env DSH_ENV=production \
+  QUANT_GATEWAY_API_KEYS="k/n:read,write" \
+  RISK_POLICY_API_KEY=k STRATEGY_EVOLUTION_API_KEY=k \
+  STRATEGY_EVOLUTION_GATEWAY_API_KEY=k RISK_AUDITOR_API_KEY=k \
+  INCIDENT_CENTER_API_KEYS=k INTELLIGENCE_INGEST_API_KEYS=k \
+  STRATEGY_EVOLUTION_AUDITOR_URL=http://127.0.0.1:8005 \
   bash "$ROOT/scripts/start-backends.sh"
 
 if ! grep -q 'filter @dsh-bot/client-sdk build' \

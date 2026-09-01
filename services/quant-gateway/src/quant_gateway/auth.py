@@ -13,7 +13,12 @@
 import os
 from dataclasses import dataclass
 
-from fastapi import Header, HTTPException
+from fastapi import Depends, Header, HTTPException
+
+from quant_gateway.actor import (
+    ActorContext,
+    require_actor_context,
+)
 
 
 @dataclass(frozen=True)
@@ -111,18 +116,10 @@ def require_cancel_service(principal: Principal, market) -> None:
     )
 
 
-def require_actor_principal(
-    x_actor_id: str | None = Header(default=None, alias="X-Actor-Id"),
+async def require_actor_principal(
+    actor: ActorContext = Depends(require_actor_context),
 ) -> str:
-    actor = (x_actor_id or "").strip()
-    if not auth_enabled():
-        return actor or "development-actor"
-    if not actor:
-        raise HTTPException(
-            status_code=403,
-            detail="trusted actor principal required for human write actions",
-        )
-    return actor
+    return actor.subject
 
 
 def _load_principals() -> dict[str, Principal]:

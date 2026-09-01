@@ -125,6 +125,23 @@ def test_order_rejected_without_risk_snapshot(client, risk_pass):
     assert body["submission_unknown"] is False
 
 
+def test_preview_persists_order_preview_model(client, monkeypatch):
+    """适配器返回 OrderPreview 模型时，preview 也必须签发并落库快照。"""
+    from quant_gateway.adapters.paper import PaperAdapter
+    from quant_gateway.adapters.registry import register_adapter
+    from quant_gateway import storage
+
+    monkeypatch.setenv("PAPER_A_SHARE_ACCOUNT_ID", "acc-1")
+    register_adapter(Market.A_SHARE, PaperAdapter(Market.A_SHARE))
+    preview = client.post("/v1/markets/A_SHARE/orders/preview", json=make_intent())
+    assert preview.status_code == 200, preview.text
+    issued = preview.json()["risk"]["risk_snapshot_id"]
+    assert issued == "risk-1"
+    stored = storage.get_risk_snapshot(issued)
+    assert stored is not None
+    assert stored["account_id"] == "acc-1"
+
+
 def test_order_rejected_when_limits_hit(client, risk_pass):
     register_risk_snapshot(make_snapshot(limits_hit=["max_position"]))
     resp = client.post("/v1/markets/A_SHARE/orders", json=make_intent())

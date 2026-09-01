@@ -5,6 +5,8 @@ DSH Session 不能成为唯一交易账本（设计红线），但 Agent 的事�
 重启后都要能找回，否则定时任务会重复发起审批。
 """
 
+from __future__ import annotations
+
 import json
 import os
 import sqlite3
@@ -18,6 +20,11 @@ from .outbox import enqueue, ensure_schema, outbox_ready, publish_outbox
 
 def _connect() -> sqlite3.Connection:
     path = os.environ.get("DSH_RUNTIME_DB", ":memory:")
+    env = os.environ.get("DSH_ENV", "production")
+    if env != "development" and path in {"", ":memory:"}:
+        raise RuntimeError(
+            "refusing to start: DSH_RUNTIME_DB must be a file path in production"
+        )
     conn = sqlite3.connect(path, check_same_thread=False)
     conn.executescript(
         """

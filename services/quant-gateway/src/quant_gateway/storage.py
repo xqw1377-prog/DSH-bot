@@ -37,7 +37,13 @@ _lock = threading.RLock()
 
 
 def _db_path() -> str:
-    return os.environ.get("QUANT_GATEWAY_DB", ":memory:")
+    path = os.environ.get("QUANT_GATEWAY_DB", ":memory:")
+    env = os.environ.get("DSH_ENV", "production")
+    if env != "development" and path in {"", ":memory:"}:
+        raise RuntimeError(
+            "refusing to start: QUANT_GATEWAY_DB must be a file path in production"
+        )
+    return path
 
 
 def _new_conn(path: str) -> sqlite3.Connection:

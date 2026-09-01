@@ -85,7 +85,7 @@ request_id
 ## Rollout
 
 1. 本 ADR 合并后，实现 PR-1 仍只做 IAP 验证 + Viewer 只读（可不签发 Actor JWT）。
-2. 实现 PR-2 才签发 Actor JWT，并用于 Approver / RiskOperator 写路径。
+2. 实现 PR-2 才签发 Actor JWT，并用于 Approver / RiskOperator 写路径（本仓库已落地）。
 3. 迁移并删除 `DSH_SESSION_USER` 生产回退。
 4. `live` 保持硬禁用。
 

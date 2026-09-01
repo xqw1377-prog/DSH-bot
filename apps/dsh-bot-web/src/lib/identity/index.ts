@@ -1,3 +1,4 @@
+export { actorPrivatePem, actorWriteHeaders, signActorAssertion } from "./actor";
 export { GROUP_ROLE_MAPPING, rolesFromGroups } from "./group-role-mapping";
 export { resetJwksCacheForTests, setJwksTestHooks } from "./jwks";
 export { IapJwtError, verifyIapJwt } from "./jwt";

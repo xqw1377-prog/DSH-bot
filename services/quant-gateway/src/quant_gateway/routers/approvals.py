@@ -11,9 +11,9 @@ from pydantic import BaseModel, Field
 
 from dsh_contracts import ApprovalStatus, Market
 from quant_gateway import approval_store, audit
+from quant_gateway.actor import ActorContext, require_actor_roles
 from quant_gateway.auth import (
     Principal,
-    require_actor_principal,
     require_bff_service,
     require_market_bot_service,
     require_read,
@@ -107,11 +107,17 @@ def get_approval(
 
 
 @router.post("/approvals/{approval_id}/decide")
-def decide(approval_id: str, req: ApprovalDecision,
-           principal: Principal = Depends(require_write),
-           actor_principal: str = Depends(require_actor_principal)):
+def decide(
+    approval_id: str,
+    req: ApprovalDecision,
+    principal: Principal = Depends(require_write),
+    actor: ActorContext = Depends(require_actor_roles("Approver")),
+):
     require_bff_service(principal)
-    decided_by = actor_principal if principal.api_key else (req.decided_by or actor_principal)
+    if actor.mode == "jwt" or principal.api_key:
+        decided_by = actor.subject
+    else:
+        decided_by = req.decided_by or actor.subject
     try:
         approval = approval_store.decide_approval(
             approval_id, req.decision, decided_by

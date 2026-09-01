@@ -1,8 +1,8 @@
 # Identity 信任模型
 
 里程碑：[Identity/IAP](https://github.com/xqw1377-prog/DSH-bot/milestone/3) **保持开启**。
-本文是身份**设计基线**，不包含认证实现，**不表示** Identity/IAP 里程碑完成。
-实现必须另开 PR，且须先合并文末三项 ADR。
+本文是身份**设计基线**，**不表示** Identity/IAP 里程碑完成。
+三项传输 ADR 已 Accepted；人写路径的 Actor JWT 由实现 PR 落地。不改 Runtime Outbox，不打开 `live`。
 
 基线文档 `docs/security/security-gap-efadc53.md` 不在本 PR 修改。
 本分支不改 Runtime Outbox，不打开 `live`。
@@ -86,7 +86,7 @@ assurance_level
 BFF → Gateway **同时**携带：
 
 1. 服务身份（现有 `X-API-Key` 或后续等价凭证）
-2. 用户 actor（见 ADR-2，JWT 或可信 Header）
+2. 用户 actor（ADR-002：BFF 签发的短期 Actor JWT，`X-Actor-Assertion`）
 
 Gateway 审计必须同时记录 `service_principal` 和 `actor_principal`。
 两者不能塞进同一个字段。当前用 API Key 的 `name` 覆盖 `decided_by` 的做法，在实现 PR 里必须废止。
@@ -132,30 +132,22 @@ Crypto / A 股 Bot 可经 Gateway `submit_order`，禁止 `decide_approval` 与�
 未配置身份系统时，生产写接口失败关闭，**不得**退回 `DSH_SESSION_USER`。
 `DSH_ENV=development` 才允许本地假用户。
 
-## 必须先形成 ADR 的三件事
+## 三项传输 ADR（已选定，里程碑仍开启）
 
-状态：**`PROPOSED/UNDECIDED`**。本设计基线只列选项，**不选定**。
-实现 PR 开工前，下列三项必须各自成文并合并为 Accepted ADR。
+实现以各自 Accepted ADR 为准。Identity/IAP 里程碑**不因此关闭**。
 
-### ADR-1：浏览器如何登录 — `PROPOSED/UNDECIDED`
+### ADR-1：浏览器如何登录 — `Accepted`
 
-- A：IAP 向 BFF 传递**已签名 JWT**（BFF 验 JWKS，不自己跑授权码）。
-- B：BFF **自己完成 OIDC 登录**（授权码 + PKCE），IAP 只做 TLS / 入口。
+见 `docs/adr/identity-001-iap-signed-jwt.md`：IAP 向 BFF 传递已签名 JWT。
 
-### ADR-2：BFF 如何把用户 actor 传给 Gateway — `PROPOSED/UNDECIDED`
+### ADR-2：BFF 如何把用户 actor 传给 Gateway — `Accepted`
 
-- A：短期签名 JWT（`iss=bff`，`sub=用户 subject`，短 TTL，Gateway 验 BFF JWKS）。
-- B：仅在受保护内网链路上使用可信 Header（代理保证浏览器到不了 Gateway）。
+见 `docs/adr/identity-002-bff-actor-assertion.md`：短期 Actor JWT（`iss=dsh-bff`，`aud=quant-gateway`）。
+生产人写路径必须同时有 BFF 服务 Key 与 `X-Actor-Assertion`。可信 Header 只作 development 兼容。
 
-无论选哪条，服务身份仍是独立凭证，不能用 actor JWT 代替 API Key。
+### ADR-3：角色从哪来 — `Accepted`
 
-### ADR-3：角色从哪来 — `PROPOSED/UNDECIDED`
-
-- A：SSO Group
-- B：IAP Policy
-- C：本项目自己的映射表（`subject_id` → roles）
-
-IdentityAdmin 只在 C 或 C 与 A/B 的叠加里改映射；不能因此获得 Approver。
+见 `docs/adr/identity-003-group-role-mapping.md`：SSO Group → 项目角色。
 
 ## 设计验收：失败关闭
 

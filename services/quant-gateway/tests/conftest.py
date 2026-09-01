@@ -7,6 +7,7 @@
 避免测试顺序影响结果——尤其是失败关闭用例依赖「快照不存在」。
 """
 
+import os
 from datetime import UTC, datetime
 from itertools import count
 
@@ -103,6 +104,13 @@ def install_fake_adapters() -> None:
     _adapters.clear()
     register_adapter(Market.A_SHARE, FakeAdapter(Market.A_SHARE))
     register_adapter(Market.CRYPTO, FakeAdapter(Market.CRYPTO))
+
+
+@pytest.fixture(autouse=True)
+def default_development_env(monkeypatch):
+    """未显式指定时按 development 跑，避免宿主环境把人写路径误当成生产 JWT 门禁。"""
+    if "DSH_ENV" not in os.environ:
+        monkeypatch.setenv("DSH_ENV", "development")
 
 
 @pytest.fixture(autouse=True)

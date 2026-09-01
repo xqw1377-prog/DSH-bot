@@ -22,6 +22,11 @@ if [[ -z "${QUANT_GATEWAY_API_KEYS:-}" ]]; then
   exit 1
 fi
 
+if [[ -z "${DSH_ACTOR_PUBLIC_KEY:-}" ]]; then
+  echo "refusing to start: DSH_ACTOR_PUBLIC_KEY is required for human write actor assertion." >&2
+  exit 1
+fi
+
 if [[ "${DSH_LOCAL_PAPER:-0}" == "1" ]]; then
   echo "refusing to start: DSH_LOCAL_PAPER=1 is not allowed in start-backends.sh." >&2
   exit 1
