@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from dsh_contracts.enums import (
     ApprovalStatus,
@@ -9,6 +9,8 @@ from dsh_contracts.enums import (
     IntelGrade,
     Market,
     OrderSide,
+    ResearchKind,
+    ResearchStage,
     StrategyStage,
     TaskStatus,
 )
@@ -331,3 +333,50 @@ class StrategyCandidate(_Contract):
     evidence_refs: list[str] = Field(default_factory=list)
     approval_id: str | None = None
     updated_at: datetime
+
+
+class ResearchCandidate(_Contract):
+    """QuantMind P0 研究候选 v0。与 OptimizationCandidate / StrategyCandidate 分开。
+
+    只能进入候选区。P0 禁止 apply / promote / 下单。
+    验证成功最高进入 SHADOW_QUEUED，由人决定是否进入后续 P1。
+    """
+
+    candidate_id: str
+    market: Market
+    kind: ResearchKind
+    hypothesis: str
+    source: str = "quantmind-external"
+    license_provenance: str = "AGPL-3.0-external-only"
+    code: str
+    code_hash: str
+    data_snapshot_id: str
+    feature_contract_version: str
+    train_start: str
+    train_end: str
+    validation_start: str | None = None
+    validation_end: str | None = None
+    test_start: str
+    test_end: str
+    cost_bps: str
+    slippage_bps: str
+    stamp_tax_bps: str
+    out_of_sample: dict[str, str] = Field(default_factory=dict)
+    artifact_hash: str
+    reproducibility_bundle: dict[str, str] = Field(default_factory=dict)
+    stage: ResearchStage = ResearchStage.RECEIVED
+    dsh_findings: list[str] = Field(default_factory=list)
+    can_apply: bool = False
+    can_promote: bool = False
+    can_submit_order: bool = False
+
+    @model_validator(mode="after")
+    def freeze_trading_flags(self):
+        if self.can_apply or self.can_promote or self.can_submit_order:
+            raise ValueError(
+                "ResearchCandidate v0 cannot apply, promote, or submit orders"
+            )
+        if self.stage in {ResearchStage.SHADOW_QUEUED, ResearchStage.DSH_VERIFIED}:
+            if self.can_apply or self.can_promote:
+                raise ValueError("verified research candidates still cannot promote")
+        return self

@@ -1,0 +1,16 @@
+[project]
+name = "dsh-research-verify"
+version = "0.1.0"
+description = "P0-A：DSH 研究候选隔离与复验框架。不是 QuantMind 接入或真实能力复验。"
+requires-python = ">=3.12"
+dependencies = [
+    "dsh-contracts",
+    "httpx>=0.27,<1",
+]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]

@@ -104,3 +104,21 @@ class TaskStatus(StrEnum):
     COMPLETED = "COMPLETED"
     FAILED = "FAILED"
     CANCELLED = "CANCELLED"
+
+
+class ResearchKind(StrEnum):
+    """QuantMind P0 研究候选类型。与交易 OptimizationCandidate 分开。"""
+
+    FACTOR = "FACTOR"
+    MODEL = "MODEL"
+    STRATEGY = "STRATEGY"
+
+
+class ResearchStage(StrEnum):
+    """研究候选区状态。P0 最高只到 SHADOW_QUEUED，不能晋级或下单。"""
+
+    RECEIVED = "RECEIVED"
+    DSH_VERIFIED = "DSH_VERIFIED"
+    SHADOW_QUEUED = "SHADOW_QUEUED"
+    REJECTED = "REJECTED"
+    QUANTMIND_UNAVAILABLE = "QUANTMIND_UNAVAILABLE"
